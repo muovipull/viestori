@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Viestiseinä</title>
+  <style>
+    body {
+      margin: 16px;
+      font-family: Arial, Helvetica, sans-serif;
+      background-color: #ffffff;
+      color: #111111;
+    }
+
+    .virhe-laatikko {
+      background-color: #ffe6e6;
+      border: 1px solid #990000;
+      color: #800000;
+      padding: 8px 10px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+
+    .tunnus-palkki {
+      margin-bottom: 14px;
+      padding: 8px 10px;
+      background-color: #f5f5f5;
+      border: 1px solid #cccccc;
+      font-size: 13px;
+    }
+
+    .tunnus-kentta {
+      padding: 4px 6px;
+      border: 1px solid #666666;
+      font-size: 13px;
+    }
+
+    .yla-rivi {
+      display: flex;
+      align-items: flex-start;
+      gap: 24px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .vasen-lohko {
+      min-width: 140px;
+    }
+
+    .aktiiviset-otsikko {
+      font-size: 13px;
+      color: #444444;
+      margin-bottom: 4px;
+    }
+
+    .aktiiviset-maara {
+      font-size: 18px;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+
+    .tyhjenna-nappi {
+      background-color: #f2f2f2;
+      color: #8b0000;
+      border: 1px solid #8b0000;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .tyhjenna-nappi:hover {
+      background-color: #ffe6e6;
+    }
+
+    .keski-lohko {
+      flex: 1;
+      min-width: 260px;
+      max-width: 650px;
+    }
+
+    .uusi-otsikko {
+      font-size: 14px;
+      color: #555555;
+      margin-bottom: 4px;
+    }
+
+    .viesti-kentta {
+      width: 100%;
+      height: 78px;
+      padding: 6px;
+      border: 2px solid #555555;
+      font-family: inherit;
+      font-size: 14px;
+      box-sizing: border-box;
+      resize: vertical;
+    }
+
+    .oikea-lohko {
+      display: flex;
+      align-items: center;
+      padding-top: 22px;
+    }
+
+    .laheta-nappi {
+      width: 72px;
+      height: 64px;
+      background-color: #ffffff;
+      border: 2px solid #555555;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .laheta-nappi:hover {
+      background-color: #f4f4f4;
+    }
+
+    .kolmio {
+      width: 0;
+      height: 0;
+      border-top: 18px solid transparent;
+      border-bottom: 18px solid transparent;
+      border-left: 34px solid #1fa138;
+      margin-left: 4px;
+    }
+
+    .viestilista {
+      border-top: 1px solid #cccccc;
+    }
+
+    .viesti-rivi {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 10px 8px;
+      border-bottom: 1px solid #dddddd;
+      gap: 12px;
+    }
+
+    .viesti-muu {
+      background-color: #ececec;
+    }
+
+    .viesti-oma {
+      background-color: #c8c8c8;
+    }
+
+    .viesti-vasen {
+      display: flex;
+      gap: 16px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .kayttaja-sarake {
+      width: 170px;
+      flex-shrink: 0;
+    }
+
+    .kayttaja-nimi {
+      font-weight: bold;
+      font-size: 14px;
+      word-break: break-word;
+    }
+
+    .aika-teksti {
+      font-size: 11px;
+      color: #444444;
+      margin-top: 3px;
+    }
+
+    .sisalto-sarake {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .viesti-otsake {
+      font-size: 12px;
+      color: #444444;
+      margin-bottom: 2px;
+    }
+
+    .viesti-teksti {
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .toiminnot {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .pieni-nappi {
+      font-size: 12px;
+      padding: 3px 7px;
+      border: 1px solid #555555;
+      background-color: #ffffff;
+      color: #111111;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .pieni-nappi:hover {
+      background-color: #e2e2e2;
+    }
+
+    .muokkaus-kentta {
+      width: 100%;
+      height: 54px;
+      font-family: inherit;
+      font-size: 13px;
+      margin-bottom: 4px;
+      box-sizing: border-box;
+    }
+  </style>
+</head>
+<body>
+
+  {% if virhe %}
+    <div class="virhe-laatikko">{{ virhe }}</div>
+  {% endif %}
+
+  <div class="tunnus-palkki">
+    {% if oma_tunnus %}
+      Käyttäjätunnuksesi: <strong>{{ oma_tunnus }}</strong> (lukittu)
+    {% else %}
+      <form method="POST" action="{{ url_for('lukitse_tunnus') }}" style="display:inline;">
+        <label for="uusi_tunnus">Valitse käyttäjätunnus (2–24 merkkiä, ei voi vaihtaa):</label>
+        <input type="text" id="uusi_tunnus" name="uusi_tunnus" class="tunnus-kentta" minlength="2" maxlength="24" required>
+        <button type="submit" class="pieni-nappi">Vahvista tunnus</button>
+      </form>
+    {% endif %}
+  </div>
+
+  {% if tunnus_estetty %}
+    <div class="virhe-laatikko">
+      Käyttäjätunnuksesi (<strong>{{ oma_tunnus }}</strong>) on lukittu pois käytöstä. Et voi lähettää tai muokata viestejä.
+    </div>
+  {% endif %}
+
+  <form method="POST" action="{{ url_for('laheta') }}">
+    <div class="yla-rivi">
+      <div class="vasen-lohko">
+        <div class="aktiiviset-otsikko">aktiiviset käyttäjät lkm</div>
+        <div class="aktiiviset-maara">{{ aktiiviset_lkm }}</div>
+        <button type="button" class="tyhjenna-nappi" onclick="tyhjennaKirjoitus()">
+          tyhjennä
+        </button>
+      </div>
+
+      <div class="keski-lohko">
+        <div class="uusi-otsikko">Oma uusi viesti</div>
+        <textarea
+          name="viesti"
+          class="viesti-kentta"
+          maxlength="2000"
+          placeholder="{% if tunnus_estetty %}Käyttäjätunnuksesi on lukittu pois käytöstä.{% elif oma_tunnus %}Kirjoita mitä tahansa...{% else %}Aseta ensin käyttäjätunnus ylhäältä...{% endif %}"
+          {% if not oma_tunnus or tunnus_estetty %}disabled{% endif %}
+        ></textarea>
+      </div>
+
+      <div class="oikea-lohko">
+        <button type="submit" class="laheta-nappi" title="Lähetä" {% if not oma_tunnus or tunnus_estetty %}disabled{% endif %}>
+          <span class="kolmio"></span>
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <div class="viestilista">
+    {% for v in viestit|reverse %}
+      <div class="viesti-rivi {% if v.on_oma %}viesti-oma{% else %}viesti-muu{% endif %}">
+        <div class="viesti-vasen">
+          <div class="kayttaja-sarake">
+            <div class="kayttaja-nimi" style="color: {{ v.nimi_vari }};">{{ v.kayttaja }}</div>
+            <div class="aika-teksti">
+              {% if v.muokattu %}Muokattu{% else %}Lähetetty{% endif %}: {{ v.aika }}
+            </div>
+          </div>
+
+          <div class="sisalto-sarake">
+            <div class="viesti-otsake">viestinsä</div>
+            {% if v.on_oma and muokattava_id == v.id %}
+              <form method="POST" action="{{ url_for('muokkaa', viesti_id=v.id) }}">
+                <textarea name="uusi_teksti" class="muokkaus-kentta" maxlength="2000">{{ v.teksti }}</textarea>
+                <button type="submit" class="pieni-nappi">Tallenna</button>
+                <a href="{{ url_for('etusivu') }}" class="pieni-nappi">Peruuta</a>
+              </form>
+            {% else %}
+              <div class="viesti-teksti">{{ v.teksti }}</div>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if v.on_oma %}
+          <div class="toiminnot">
+            {% if muokattava_id != v.id %}
+              <a href="{{ url_for('etusivu', muokkaa=v.id) }}" class="pieni-nappi">Muokkaa</a>
+            {% endif %}
+            <form method="POST" action="{{ url_for('poista', viesti_id=v.id) }}" style="display:inline;">
+              <button type="submit" class="pieni-nappi">Poista</button>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+    {% else %}
+      <div style="padding: 16px; color: #666666;">Ei vielä viestejä.</div>
+    {% endfor %}
+  </div>
+
+  <script>
+    let muokattavaId = {{ muokattava_id|tojson }};
+    let tunnusEstetty = {{ "true" if tunnus_estetty else "false" }};
+
+    function tyhjennaKirjoitus() {
+      const viestiKentta = document.querySelector('textarea[name="viesti"]');
+      if (viestiKentta && !viestiKentta.disabled) {
+        viestiKentta.value = "";
+        viestiKentta.focus();
+      }
+    }
+
+    function luoViestiElementti(v) {
+      const rivi = document.createElement("div");
+      rivi.className = "viesti-rivi " + (v.on_oma ? "viesti-oma" : "viesti-muu");
+      rivi.dataset.viestiId = v.id;
+
+      const vasen = document.createElement("div");
+      vasen.className = "viesti-vasen";
+
+      const kayttajaSarake = document.createElement("div");
+      kayttajaSarake.className = "kayttaja-sarake";
+
+      const nimiDiv = document.createElement("div");
+      nimiDiv.className = "kayttaja-nimi";
+      nimiDiv.style.color = v.nimi_vari;
+      nimiDiv.textContent = v.kayttaja;
+
+      const aikaDiv = document.createElement("div");
+      aikaDiv.className = "aika-teksti";
+      aikaDiv.textContent = (v.muokattu ? "Muokattu" : "Lähetetty") + ": " + v.aika;
+
+      kayttajaSarake.appendChild(nimiDiv);
+      kayttajaSarake.appendChild(aikaDiv);
+
+      const sisaltoSarake = document.createElement("div");
+      sisaltoSarake.className = "sisalto-sarake";
+
+      const otsakeDiv = document.createElement("div");
+      otsakeDiv.className = "viesti-otsake";
+      otsakeDiv.textContent = "viestinsä";
+
+      sisaltoSarake.appendChild(otsakeDiv);
+
+      const onMuokattavana = v.on_oma && muokattavaId === v.id;
+      if (onMuokattavana) {
+        const lomake = document.createElement("form");
+        lomake.className = "muokkaa-lomake";
+        lomake.dataset.viestiId = v.id;
+
+        const kentta = document.createElement("textarea");
+        kentta.name = "uusi_teksti";
+        kentta.className = "muokkaus-kentta";
+        kentta.maxLength = 2000;
+        kentta.value = v.teksti;
+
+        const tallennaNappi = document.createElement("button");
+        tallennaNappi.type = "submit";
+        tallennaNappi.className = "pieni-nappi";
+        tallennaNappi.textContent = "Tallenna";
+
+        const peruutaNappi = document.createElement("button");
+        peruutaNappi.type = "button";
+        peruutaNappi.className = "pieni-nappi";
+        peruutaNappi.textContent = "Peruuta";
+        peruutaNappi.addEventListener("click", async function () {
+          muokattavaId = "";
+          await paivitaViestit(true);
+        });
+
+        lomake.appendChild(kentta);
+        lomake.appendChild(tallennaNappi);
+        lomake.appendChild(document.createTextNode(" "));
+        lomake.appendChild(peruutaNappi);
+        sisaltoSarake.appendChild(lomake);
+      } else {
+        const tekstiDiv = document.createElement("div");
+        tekstiDiv.className = "viesti-teksti";
+        tekstiDiv.textContent = v.teksti;
+        sisaltoSarake.appendChild(tekstiDiv);
+      }
+
+      vasen.appendChild(kayttajaSarake);
+      vasen.appendChild(sisaltoSarake);
+      rivi.appendChild(vasen);
+
+      if (v.on_oma) {
+        const toiminnot = document.createElement("div");
+        toiminnot.className = "toiminnot";
+
+        if (!onMuokattavana) {
+          const muokkaaNappi = document.createElement("button");
+          muokkaaNappi.type = "button";
+          muokkaaNappi.className = "pieni-nappi";
+          muokkaaNappi.textContent = "Muokkaa";
+          muokkaaNappi.disabled = tunnusEstetty;
+          muokkaaNappi.addEventListener("click", async function () {
+            if (tunnusEstetty) return;
+            muokattavaId = v.id;
+            await paivitaViestit(true);
+            const aktiivinenKentta = document.querySelector(
+              `.muokkaa-lomake[data-viesti-id="${CSS.escape(v.id)}"] textarea[name="uusi_teksti"]`
+            );
+            if (aktiivinenKentta) aktiivinenKentta.focus();
+          });
+          toiminnot.appendChild(muokkaaNappi);
+        }
+
+        const poistaNappi = document.createElement("button");
+        poistaNappi.type = "button";
+        poistaNappi.className = "pieni-nappi";
+        poistaNappi.textContent = "Poista";
+        poistaNappi.addEventListener("click", async function () {
+          const res = await fetch("/poista/" + encodeURIComponent(v.id), {
+            method: "POST",
+            headers: { "X-Requested-With": "fetch" }
+          });
+          if (res.ok) {
+            if (muokattavaId === v.id) {
+              muokattavaId = "";
+            }
+            await paivitaViestit(true);
+          } else {
+            const data = await res.json().catch(() => ({}));
+            alert(data.virhe || "Viestin poistaminen epäonnistui.");
+          }
+        });
+
+        toiminnot.appendChild(poistaNappi);
+        rivi.appendChild(toiminnot);
+      }
+
+      return rivi;
+    }
+
+    async function paivitaViestit(pakota = false) {
+      if (!pakota && muokattavaId) return;
+      try {
+        const res = await fetch("/api/tila", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const lkmEl = document.querySelector(".aktiiviset-maara");
+        if (lkmEl) lkmEl.textContent = data.aktiiviset_lkm;
+
+        if (typeof data.tunnus_estetty === "boolean") {
+          tunnusEstetty = data.tunnus_estetty;
+          const viestiKentta = document.querySelector('textarea[name="viesti"]');
+          const lahetaNappi = document.querySelector(".laheta-nappi");
+          if (viestiKentta) viestiKentta.disabled = tunnusEstetty;
+          if (lahetaNappi) lahetaNappi.disabled = tunnusEstetty;
+        }
+
+        const listaEl = document.querySelector(".viestilista");
+        if (!listaEl) return;
+
+        listaEl.innerHTML = "";
+        if (!data.viestit || data.viestit.length === 0) {
+          const tyhja = document.createElement("div");
+          tyhja.style.padding = "16px";
+          tyhja.style.color = "#666666";
+          tyhja.textContent = "Ei vielä viestejä.";
+          listaEl.appendChild(tyhja);
+          return;
+        }
+
+        for (const v of data.viestit) {
+          listaEl.appendChild(luoViestiElementti(v));
+        }
+      } catch (_) {
+        // Ohitetaan tilapaiset verkkokatkokset
+      }
+    }
+
+    document.addEventListener("submit", async function (e) {
+      const lomake = e.target;
+
+      if (lomake.matches('form[action="/laheta"]')) {
+        const viestiKentta = lomake.querySelector('textarea[name="viesti"]');
+        if (!viestiKentta || viestiKentta.disabled) return;
+        e.preventDefault();
+
+        const teksti = viestiKentta.value;
+        if (!teksti.trim()) return;
+
+        const formData = new FormData(lomake);
+        const res = await fetch("/laheta", {
+          method: "POST",
+          body: formData,
+          headers: { "X-Requested-With": "fetch" }
+        });
+
+        if (res.ok) {
+          viestiKentta.value = "";
+          viestiKentta.focus();
+          await paivitaViestit(true);
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.virhe || "Viestin lähetys epäonnistui.");
+        }
+        return;
+      }
+
+      if (lomake.matches(".muokkaa-lomake")) {
+        e.preventDefault();
+        const viestiId = lomake.dataset.viestiId;
+        const kentta = lomake.querySelector('textarea[name="uusi_teksti"]');
+        if (!viestiId || !kentta) return;
+
+        const formData = new FormData();
+        formData.append("uusi_teksti", kentta.value);
+
+        const res = await fetch("/muokkaa/" + encodeURIComponent(viestiId), {
+          method: "POST",
+          body: formData,
+          headers: { "X-Requested-With": "fetch" }
+        });
+
+        if (res.ok) {
+          muokattavaId = "";
+          await paivitaViestit(true);
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.virhe || "Viestin muokkaaminen epäonnistui.");
+        }
+      }
+    });
+
+    paivitaViestit(true);
+    setInterval(() => paivitaViestit(false), 3000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Moderointi - Viestiseinä</title>
+  <style>
+    body {
+      margin: 16px;
+      font-family: Arial, Helvetica, sans-serif;
+      background-color: #ffffff;
+      color: #111111;
+    }
+
+    .yla-linkki {
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+
+    .virhe-laatikko {
+      background-color: #ffe6e6;
+      border: 1px solid #990000;
+      color: #800000;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+
+    .ilmoitus-laatikko {
+      background-color: #e8f5e9;
+      border: 1px solid #2e7d32;
+      color: #1b5e20;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+
+    .laatikko {
+      border: 1px solid #888888;
+      background-color: #f7f7f7;
+      padding: 12px;
+      margin-bottom: 18px;
+      max-width: 720px;
+    }
+
+    .kentta {
+      padding: 4px 6px;
+      border: 1px solid #666666;
+      font-size: 13px;
+    }
+
+    .teksti-kentta {
+      width: 100%;
+      height: 70px;
+      padding: 6px;
+      border: 1px solid #666666;
+      font-family: inherit;
+      font-size: 13px;
+      box-sizing: border-box;
+      margin-top: 6px;
+      margin-bottom: 6px;
+    }
+
+    .nappi {
+      font-size: 12px;
+      padding: 4px 9px;
+      border: 1px solid #444444;
+      background-color: #ffffff;
+      color: #111111;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .vaara-nappi {
+      font-size: 12px;
+      padding: 4px 9px;
+      border: 1px solid #8b0000;
+      background-color: #f9ecec;
+      color: #8b0000;
+      cursor: pointer;
+    }
+
+    .viesti-rivi {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 8px;
+      border-bottom: 1px solid #dddddd;
+      background-color: #efefef;
+    }
+
+    .viesti-vasen {
+      display: flex;
+      gap: 16px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .kayttaja-sarake {
+      width: 170px;
+      flex-shrink: 0;
+    }
+
+    .kayttaja-nimi {
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .aika-teksti {
+      font-size: 11px;
+      color: #444444;
+      margin-top: 2px;
+    }
+
+    .viesti-teksti {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 14px;
+    }
+
+    .toiminnot {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="yla-linkki">
+    <a href="{{ url_for('etusivu') }}">← Takaisin viestiseinälle</a>
+    &nbsp;|&nbsp;
+    Aktiiviset käyttäjät: <strong>{{ aktiiviset_lkm }}</strong>
+  </div>
+
+  <h2>Moderointi (/admin)</h2>
+
+  {% if virhe %}
+    <div class="virhe-laatikko">{{ virhe }}</div>
+  {% endif %}
+
+  {% if ilmoitus %}
+    <div class="ilmoitus-laatikko">{{ ilmoitus }}</div>
+  {% endif %}
+
+  {% if not admin_kaytossa %}
+    <div class="laatikko">
+      Admin-kirjautuminen ei ole käytössä, koska ympäristömuuttujaa <code>ADMIN_SALASANA</code> ei ole asetettu.
+    </div>
+  {% elif not on_admin %}
+    <div class="laatikko">
+      <h3>Kirjaudu sisään</h3>
+      <form method="POST" action="{{ url_for('admin_sivu') }}">
+        <input type="hidden" name="toiminto" value="kirjaudu">
+        <label>Käyttäjä: <input type="text" name="admin_kayttaja" class="kentta" required></label>
+        &nbsp;
+        <label>Salasana: <input type="password" name="admin_salasana" class="kentta" required></label>
+        &nbsp;
+        <button type="submit" class="nappi">Kirjaudu</button>
+      </form>
+    </div>
+  {% else %}
+    <div class="laatikko">
+      <form method="POST" action="{{ url_for('admin_sivu') }}" style="display:inline;">
+        <input type="hidden" name="toiminto" value="ulos">
+        <button type="submit" class="nappi">Kirjaudu ulos</button>
+      </form>
+
+      <form method="POST" action="{{ url_for('admin_sivu') }}" style="display:inline; margin-left:8px;" onsubmit="return confirm('Poistetaanko varmasti KAIKKI viestit?');">
+        <input type="hidden" name="toiminto" value="tyhjenna_kaikki">
+        <button type="submit" class="vaara-nappi">Poista kaikki viestit</button>
+      </form>
+    </div>
+
+    <div class="laatikko">
+      <h3>Vaihda käyttäjän käyttäjänimi</h3>
+      <form method="POST" action="{{ url_for('admin_sivu') }}">
+        <input type="hidden" name="toiminto" value="vaihda_kayttajanimi">
+        <label>Nykyinen nimi: <input type="text" name="vanha_nimi" class="kentta" required></label>
+        &nbsp;
+        <label>Uusi nimi: <input type="text" name="uusi_nimi" class="kentta" minlength="2" maxlength="24" required></label>
+        &nbsp;
+        <button type="submit" class="nappi">Vaihda nimi</button>
+      </form>
+    </div>
+
+    <div class="laatikko">
+      <h3>Lukitse käyttäjätunnus pois käytöstä</h3>
+      <form method="POST" action="{{ url_for('admin_sivu') }}">
+        <input type="hidden" name="toiminto" value="lukitse_tunnus_pois">
+        <label>Lukittava tunnus: <input type="text" name="estetty_tunnus" class="kentta" required></label>
+        &nbsp;
+        <button type="submit" class="vaara-nappi">Lukitse tunnus</button>
+      </form>
+
+      {% if lukitut_tunnukset %}
+        <div style="margin-top: 10px; font-size: 13px;">
+          <strong>Lukitut tunnukset:</strong>
+          <ul style="margin: 4px 0 0 18px;">
+            {% for t in lukitut_tunnukset %}
+              <li style="margin-bottom: 4px;">
+                <code>{{ t }}</code>
+                <form method="POST" action="{{ url_for('admin_sivu') }}" style="display:inline; margin-left:6px;">
+                  <input type="hidden" name="toiminto" value="avaa_tunnus">
+                  <input type="hidden" name="avattava_avain" value="{{ t }}">
+                  <button type="submit" class="nappi">Poista lukitus</button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="laatikko">
+      <h3>Kielletyt sanat (tunnuksissa ja viesteissä)</h3>
+      <form method="POST" action="{{ url_for('admin_sivu') }}">
+        <input type="hidden" name="toiminto" value="lisaa_kielletty_sana">
+        <label>Kielletty sana: <input type="text" name="kielletty_sana" class="kentta" minlength="2" maxlength="60" required></label>
+        &nbsp;
+        <button type="submit" class="nappi">Lisää estolistalle</button>
+      </form>
+
+      {% if kielletyt_sanat %}
+        <div style="margin-top: 10px; font-size: 13px;">
+          <strong>Estetyt sanat:</strong>
+          <ul style="margin: 4px 0 0 18px;">
+            {% for s in kielletyt_sanat %}
+              <li style="margin-bottom: 4px;">
+                <span>{{ s }}</span>
+                <form method="POST" action="{{ url_for('admin_sivu') }}" style="display:inline; margin-left:6px;">
+                  <input type="hidden" name="toiminto" value="poista_kielletty_sana">
+                  <input type="hidden" name="poistettava_sana" value="{{ s }}">
+                  <button type="submit" class="nappi">Poista</button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+
+    <h3>Kaikki viestit</h3>
+    <div style="border-top: 1px solid #cccccc;">
+      {% for v in viestit|reverse %}
+        <div class="viesti-rivi">
+          <div class="viesti-vasen">
+            <div class="kayttaja-sarake">
+              <div class="kayttaja-nimi" style="color: {{ v.nimi_vari }};">{{ v.kayttaja }}</div>
+              <div class="aika-teksti">{{ v.aika }}{% if v.muokattu %} (muokattu){% endif %}</div>
+            </div>
+
+            <div style="flex:1; min-width:0;">
+              {% if muokattava_id == v.id %}
+                <form method="POST" action="{{ url_for('admin_sivu') }}">
+                  <input type="hidden" name="toiminto" value="tallenna_muokkaus">
+                  <input type="hidden" name="viesti_id" value="{{ v.id }}">
+                  <textarea name="uusi_teksti" class="teksti-kentta" maxlength="2000" required>{{ v.teksti }}</textarea>
+                  <button type="submit" class="nappi">Tallenna</button>
+                  <a href="{{ url_for('admin_sivu') }}" class="nappi">Peruuta</a>
+                </form>
+              {% else %}
+                <div class="viesti-teksti">{{ v.teksti }}</div>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="toiminnot">
+            {% if muokattava_id != v.id %}
+              <a href="{{ url_for('admin_sivu', muokkaa=v.id) }}" class="nappi">Muokkaa</a>
+            {% endif %}
+            <form method="POST" action="{{ url_for('admin_sivu') }}" style="display:inline;">
+              <input type="hidden" name="toiminto" value="poista">
+              <input type="hidden" name="viesti_id" value="{{ v.id }}">
+              <button type="submit" class="vaara-nappi">Poista</button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+        <div style="padding: 12px; color: #666666;">Ei viestejä.</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+</body>
+</html>
