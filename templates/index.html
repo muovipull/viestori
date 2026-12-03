@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="fi">
 <head>
@@ -227,12 +228,16 @@
   <div class="tunnus-palkki">
     {% if oma_tunnus %}
       Käyttäjätunnuksesi: <strong>{{ oma_tunnus }}</strong> (lukittu)
+      &nbsp;|&nbsp;
+      <a href="{{ url_for('dm_sivu') }}">Yksityisviestit (DM)</a>
     {% else %}
       <form method="POST" action="{{ url_for('lukitse_tunnus') }}" style="display:inline;">
         <label for="uusi_tunnus">Valitse käyttäjätunnus (2–24 merkkiä, ei voi vaihtaa):</label>
         <input type="text" id="uusi_tunnus" name="uusi_tunnus" class="tunnus-kentta" minlength="2" maxlength="24" required>
         <button type="submit" class="pieni-nappi">Vahvista tunnus</button>
       </form>
+      &nbsp;|&nbsp;
+      <a href="{{ url_for('dm_sivu') }}">Yksityisviestit (DM)</a>
     {% endif %}
   </div>
 
@@ -258,7 +263,7 @@
           name="viesti"
           class="viesti-kentta"
           maxlength="2000"
-          placeholder="{% if tunnus_estetty %}Käyttäjätunnuksesi on lukittu pois käytöstä.{% elif oma_tunnus %}Kirjoita mitä tahansa...{% else %}Aseta ensin käyttäjätunnus ylhäältä...{% endif %}"
+          placeholder="{% if tunnus_estetty %}Käyttäjätunnuksesi on lukittu pois käytöstä.{% elif oma_tunnus %}Kirjoita mitä tahansa... (Enter lähettää, Shift+Enter rivinvaihto){% else %}Aseta ensin käyttäjätunnus ylhäältä...{% endif %}"
           {% if not oma_tunnus or tunnus_estetty %}disabled{% endif %}
         ></textarea>
       </div>
@@ -485,6 +490,24 @@
         // Ohitetaan tilapaiset verkkokatkokset
       }
     }
+
+    document.addEventListener("keydown", function (e) {
+      const kentta = e.target;
+      if (
+        kentta.matches('form[action="/laheta"] textarea[name="viesti"]') &&
+        e.key === "Enter" &&
+        !e.shiftKey &&
+        !e.isComposing
+      ) {
+        if (kentta.disabled) return;
+        e.preventDefault();
+        if (!kentta.value.trim()) return;
+        const lomake = kentta.closest("form");
+        if (lomake) {
+          lomake.requestSubmit();
+        }
+      }
+    });
 
     document.addEventListener("submit", async function (e) {
       const lomake = e.target;

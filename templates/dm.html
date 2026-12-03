@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yksityisviestit (DM) - Viestiseinä</title>
+  <style>
+    body {
+      margin: 16px;
+      font-family: Arial, Helvetica, sans-serif;
+      background-color: #ffffff;
+      color: #111111;
+    }
+
+    .yla-linkki {
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+
+    .virhe-laatikko {
+      background-color: #ffe6e6;
+      border: 1px solid #990000;
+      color: #800000;
+      padding: 8px 10px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+
+    .tunnus-palkki {
+      margin-bottom: 14px;
+      padding: 8px 10px;
+      background-color: #f5f5f5;
+      border: 1px solid #cccccc;
+      font-size: 13px;
+    }
+
+    .asettelu {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    .sivupalkki {
+      width: 220px;
+      border: 1px solid #cccccc;
+      background-color: #f7f7f7;
+      padding: 10px;
+      box-sizing: border-box;
+    }
+
+    .kumppani-linkki {
+      display: block;
+      padding: 5px 8px;
+      margin-bottom: 4px;
+      text-decoration: none;
+      color: #111111;
+      font-size: 13px;
+      border-radius: 2px;
+    }
+
+    .kumppani-linkki:hover {
+      background-color: #e6e6e6;
+    }
+
+    .kumppani-aktiivinen {
+      background-color: #d8e8f8;
+      font-weight: bold;
+    }
+
+    .keskustelu-alue {
+      flex: 1;
+      min-width: 280px;
+      max-width: 720px;
+    }
+
+    .kentta {
+      padding: 4px 6px;
+      border: 1px solid #666666;
+      font-size: 13px;
+    }
+
+    .viesti-kentta {
+      width: 100%;
+      height: 70px;
+      padding: 6px;
+      border: 2px solid #555555;
+      font-family: inherit;
+      font-size: 14px;
+      box-sizing: border-box;
+      margin-top: 6px;
+      margin-bottom: 8px;
+      resize: vertical;
+    }
+
+    .nappi {
+      font-size: 13px;
+      padding: 4px 10px;
+      border: 1px solid #555555;
+      background-color: #ffffff;
+      color: #111111;
+      cursor: pointer;
+    }
+
+    .nappi:hover {
+      background-color: #e6e6e6;
+    }
+
+    .dm-lista {
+      border-top: 1px solid #cccccc;
+      margin-top: 14px;
+    }
+
+    .dm-rivi {
+      padding: 10px 8px;
+      border-bottom: 1px solid #dddddd;
+    }
+
+    .dm-oma {
+      background-color: #d4e6d6;
+    }
+
+    .dm-muu {
+      background-color: #efefef;
+    }
+
+    .dm-yla {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .dm-teksti {
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="yla-linkki">
+    <a href="{{ url_for('etusivu') }}">← Takaisin viestiseinälle</a>
+    &nbsp;|&nbsp;
+    Aktiiviset käyttäjät: <strong>{{ aktiiviset_lkm }}</strong>
+  </div>
+
+  <h2>Yksityisviestit (DM)</h2>
+
+  {% if virhe %}
+    <div class="virhe-laatikko">{{ virhe }}</div>
+  {% endif %}
+
+  <div class="tunnus-palkki">
+    {% if oma_tunnus %}
+      Käyttäjätunnuksesi: <strong>{{ oma_tunnus }}</strong>
+    {% else %}
+      Et ole vielä asettanut käyttäjätunnusta. <a href="{{ url_for('etusivu') }}">Aseta käyttäjätunnus etusivulla</a>.
+    {% endif %}
+  </div>
+
+  {% if tunnus_estetty %}
+    <div class="virhe-laatikko">
+      Käyttäjätunnuksesi (<strong>{{ oma_tunnus }}</strong>) on lukittu pois käytöstä. Et voi lähettää yksityisviestejä.
+    </div>
+  {% endif %}
+
+  <div class="asettelu">
+    <div class="sivupalkki">
+      <div style="font-weight: bold; font-size: 13px; margin-bottom: 8px;">Käyttäjät</div>
+      {% for k in kayttajalista %}
+        <a
+          href="{{ url_for('dm_sivu', kanssa=k) }}"
+          class="kumppani-linkki {% if k|lower == valittu_kumppani|lower %}kumppani-aktiivinen{% endif %}"
+        >{{ k }}</a>
+      {% else %}
+        <div style="font-size: 12px; color: #666666;">Ei muita käyttäjiä vielä.</div>
+      {% endfor %}
+    </div>
+
+    <div class="keskustelu-alue">
+      <form method="POST" action="{{ url_for('dm_sivu') }}" id="dm-lomake">
+        <div style="margin-bottom: 6px;">
+          <label for="vastaanottaja">Vastaanottaja:</label>
+          <input
+            type="text"
+            id="vastaanottaja"
+            name="vastaanottaja"
+            class="kentta"
+            maxlength="24"
+            value="{{ valittu_kumppani }}"
+            placeholder="Käyttäjätunnus..."
+            {% if not oma_tunnus or tunnus_estetty %}disabled{% endif %}
+            required
+          >
+        </div>
+
+        <label for="dm-teksti">Viesti (Enter lähettää, Shift+Enter rivinvaihto):</label>
+        <textarea
+          id="dm-teksti"
+          name="viesti"
+          class="viesti-kentta"
+          maxlength="2000"
+          placeholder="{% if tunnus_estetty %}Käyttäjätunnuksesi on lukittu pois käytöstä.{% elif oma_tunnus %}Kirjoita yksityisviesti...{% else %}Aseta ensin käyttäjätunnus etusivulla...{% endif %}"
+          {% if not oma_tunnus or tunnus_estetty %}disabled{% endif %}
+        ></textarea>
+
+        <button type="submit" class="nappi" {% if not oma_tunnus or tunnus_estetty %}disabled{% endif %}>
+          Lähetä DM
+        </button>
+      </form>
+
+      <div class="dm-lista" id="dm-lista">
+        {% for m in keskustelu %}
+          <div class="dm-rivi {% if m.on_oma %}dm-oma{% else %}dm-muu{% endif %}">
+            <div class="dm-yla">
+              <strong style="color: {{ m.nimi_vari }};">{{ m.lahettaja }} → {{ m.vastaanottaja }}</strong>
+              <span style="color: #555555;">{{ m.aika }}</span>
+            </div>
+            <div class="dm-teksti">{{ m.teksti }}</div>
+          </div>
+        {% else %}
+          <div style="padding: 14px; color: #666666;">Ei yksityisviestejä valitun käyttäjän kanssa.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const lomake = document.getElementById("dm-lomake");
+    const vastaanottajaKentta = document.getElementById("vastaanottaja");
+    const tekstiKentta = document.getElementById("dm-teksti");
+    const listaEl = document.getElementById("dm-lista");
+
+    function renderoiKeskustelu(viestit) {
+      listaEl.innerHTML = "";
+      if (!viestit || viestit.length === 0) {
+        const tyhja = document.createElement("div");
+        tyhja.style.padding = "14px";
+        tyhja.style.color = "#666666";
+        tyhja.textContent = "Ei yksityisviestejä valitun käyttäjän kanssa.";
+        listaEl.appendChild(tyhja);
+        return;
+      }
+
+      for (const m of viestit) {
+        const rivi = document.createElement("div");
+        rivi.className = "dm-rivi " + (m.on_oma ? "dm-oma" : "dm-muu");
+
+        const yla = document.createElement("div");
+        yla.className = "dm-yla";
+
+        const otsikko = document.createElement("strong");
+        otsikko.style.color = m.nimi_vari;
+        otsikko.textContent = `${m.lahettaja} → ${m.vastaanottaja}`;
+
+        const aika = document.createElement("span");
+        aika.style.color = "#555555";
+        aika.textContent = m.aika;
+
+        yla.appendChild(otsikko);
+        yla.appendChild(aika);
+
+        const teksti = document.createElement("div");
+        teksti.className = "dm-teksti";
+        teksti.textContent = m.teksti;
+
+        rivi.appendChild(yla);
+        rivi.appendChild(teksti);
+        listaEl.appendChild(rivi);
+      }
+    }
+
+    async function paivitaDm() {
+      const kumppani = vastaanottajaKentta ? vastaanottajaKentta.value.trim() : "";
+      if (!kumppani) return;
+      try {
+        const res = await fetch("/api/dm?kanssa=" + encodeURIComponent(kumppani), {
+          cache: "no-store"
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const lkmEl = document.querySelector(".yla-linkki strong");
+        if (lkmEl && typeof data.aktiiviset_lkm === "number") {
+          lkmEl.textContent = data.aktiiviset_lkm;
+        }
+        renderoiKeskustelu(data.viestit || []);
+      } catch (_) {}
+    }
+
+    if (tekstiKentta) {
+      tekstiKentta.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          if (tekstiKentta.disabled) return;
+          e.preventDefault();
+          if (!tekstiKentta.value.trim()) return;
+          lomake.requestSubmit();
+        }
+      });
+    }
+
+    if (lomake) {
+      lomake.addEventListener("submit", async function (e) {
+        if (!tekstiKentta || tekstiKentta.disabled) return;
+        e.preventDefault();
+        if (!tekstiKentta.value.trim()) return;
+
+        const formData = new FormData(lomake);
+        const res = await fetch("/dm", {
+          method: "POST",
+          body: formData,
+          headers: { "X-Requested-With": "fetch" }
+        });
+
+        if (res.ok) {
+          tekstiKentta.value = "";
+          tekstiKentta.focus();
+          await paivitaDm();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.virhe || "Yksityisviestin lähetys epäonnistui.");
+        }
+      });
+    }
+
+    paivitaDm();
+    setInterval(paivitaDm, 3000);
+  </script>
+</body>
+</html>

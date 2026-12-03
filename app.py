@@ -8,9 +8,19 @@ import uuid
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 app = Flask(__name__)
 
-app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
+_env_secret_key = os.environ.get("FLASK_SECRET_KEY", "").strip()
+if _env_secret_key:
+  app.secret_key = _env_secret_key
+else:
+  app.secret_key = secrets.token_hex(32)
+  print(
+      "VAROITUS: FLASK_SECRET_KEY ei ole asetettu; istunnot ja lukitut tunnukset nollautuvat palvelimen käynnistyksessä."
+  )
+
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -25,10 +35,11 @@ ADMIN_SALASANA_TIIVISTE = (
     else None
 )
 
-VIESTIT_TIEDOSTO = "viestit.json"
-KAYTTAJAT_TIEDOSTO = "kayttajat.json"
-LUKITUT_TUNNUKSET_TIEDOSTO = "lukitut_tunnukset.json"
-KIELLETYT_SANAT_TIEDOSTO = "kielletyt_sanat.json"
+VIESTIT_TIEDOSTO = os.path.join(BASE_DIR, "viestit.json")
+KAYTTAJAT_TIEDOSTO = os.path.join(BASE_DIR, "kayttajat.json")
+LUKITUT_TUNNUKSET_TIEDOSTO = os.path.join(BASE_DIR, "lukitut_tunnukset.json")
+KIELLETYT_SANAT_TIEDOSTO = os.path.join(BASE_DIR, "kielletyt_sanat.json")
+DM_TIEDOSTO = os.path.join(BASE_DIR, "dm.json")
 
 AKTIIVISET = {}  # uid -> {"aika": float, "nimi": str}
 VIIME_LAHETYS = {}  # uid -> float
@@ -81,6 +92,14 @@ def lataa_kielletyt_sanat():
 
 def tallenna_kielletyt_sanat(lista):
   tallenna_json(KIELLETYT_SANAT_TIEDOSTO, sorted(set(lista)))
+
+
+def lataa_dm():
+  return lataa_json(DM_TIEDOSTO, [])
+
+
+def tallenna_dm(viestit):
+  tallenna_json(DM_TIEDOSTO, viestit)
 
 
 def normalisoi_teksti(teksti):
@@ -175,6 +194,69 @@ def vari_kayttajalle(nimi):
   return varit[summa % len(varit)]
 
 
+def hae_kayttajaluettelo(oma_tunnus=""):
+  kayttajat = lataa_kayttajat()
+  viestit = lataa_viestit()
+  dm_viestit = lataa_dm()
+  lukitut = set(lataa_lukitut_tunnukset())
+  oma_avain = tunnus_avain(oma_tunnus)
+
+  nimet_avaimella = {}
+  for tiedot in kayttajat.values():
+    n = normalisoi_tunnus(tiedot.get("nimi", ""))
+    av = tunnus_avain(n)
+    if av and av not in lukitut and av != oma_avain:
+      nimet_avaimella.setdefault(av, n)
+
+  for tiedot in AKTIIVISET.values():
+    n = normalisoi_tunnus(tiedot.get("nimi", ""))
+    av = tunnus_avain(n)
+    if av and av not in lukitut and av != oma_avain:
+      nimet_avaimella.setdefault(av, n)
+
+  for v in viestit:
+    n = normalisoi_tunnus(v.get("kayttaja", ""))
+    av = tunnus_avain(n)
+    if av and av not in lukitut and av != oma_avain:
+      nimet_avaimella.setdefault(av, n)
+
+  for d in dm_viestit:
+    for kentta in ("lahettaja", "vastaanottaja"):
+      n = normalisoi_tunnus(d.get(kentta, ""))
+      av = tunnus_avain(n)
+      if av and av not in lukitut and av != oma_avain:
+        nimet_avaimella.setdefault(av, n)
+
+  return sorted(nimet_avaimella.values(), key=lambda x: x.casefold())
+
+
+def suodata_dm_keskustelu(oma_tunnus, kumppani):
+  oma_av = tunnus_avain(oma_tunnus)
+  kumppani_av = tunnus_avain(kumppani)
+  if not oma_av or not kumppani_av:
+    return []
+
+  keskustelu = []
+  for d in lataa_dm():
+    lahettaja = d.get("lahettaja", "")
+    vastaanottaja = d.get("vastaanottaja", "")
+    l_av = tunnus_avain(lahettaja)
+    v_av = tunnus_avain(vastaanottaja)
+    if (l_av == oma_av and v_av == kumppani_av) or (
+        l_av == kumppani_av and v_av == oma_av
+    ):
+      keskustelu.append({
+          "id": d.get("id"),
+          "lahettaja": lahettaja,
+          "vastaanottaja": vastaanottaja,
+          "teksti": d.get("teksti", ""),
+          "aika": d.get("aika", ""),
+          "on_oma": l_av == oma_av,
+          "nimi_vari": vari_kayttajalle(lahettaja or "Tuntematon"),
+      })
+  return keskustelu
+
+
 @app.route("/", methods=["GET"])
 def etusivu():
   uid = hae_uid()
@@ -183,6 +265,8 @@ def etusivu():
   oma_tunnus = kayttajat.get(uid, {}).get("nimi", "").strip()
   if oma_tunnus:
     session["kayttaja"] = oma_tunnus
+  elif "kayttaja" in session:
+    session.pop("kayttaja", None)
 
   tunnus_estetty = onko_tunnus_lukittu_pois(oma_tunnus)
   aktiiviset_lkm = paivita_aktiivinen(uid, oma_tunnus)
@@ -204,6 +288,141 @@ def etusivu():
       muokattava_id=muokattava_id,
       virhe=virhe,
   )
+
+
+@app.route("/dm", methods=["GET", "POST"])
+def dm_sivu():
+  uid = hae_uid()
+  kayttajat = lataa_kayttajat()
+  oma_tunnus = kayttajat.get(uid, {}).get("nimi", "").strip()
+  if oma_tunnus:
+    session["kayttaja"] = oma_tunnus
+
+  tunnus_estetty = onko_tunnus_lukittu_pois(oma_tunnus)
+  aktiiviset_lkm = paivita_aktiivinen(uid, oma_tunnus)
+  on_fetch = request.headers.get("X-Requested-With") == "fetch"
+
+  if request.method == "POST":
+    vastaanottaja = normalisoi_tunnus(
+        request.form.get("vastaanottaja") or request.form.get("kanssa") or ""
+    )
+    teksti = request.form.get("viesti", "")
+
+    if not oma_tunnus:
+      msg = "Aseta ensin oma käyttäjätunnus etusivulla ennen yksityisviestin lähettämistä."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 400
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    if tunnus_estetty:
+      msg = "Käyttäjätunnuksesi on lukittu pois käytöstä."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 403
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    if not vastaanottaja or len(vastaanottaja) < 2 or len(vastaanottaja) > 24:
+      msg = "Valitse tai kirjoita kelvollinen vastaanottajan käyttäjätunnus (2–24 merkkiä)."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 400
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    if tunnus_avain(vastaanottaja) == tunnus_avain(oma_tunnus):
+      msg = "Et voi lähettää yksityisviestiä itsellesi."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 400
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    if onko_tunnus_lukittu_pois(vastaanottaja):
+      msg = "Vastaanottajan käyttäjätunnus on lukittu pois käytöstä."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 400
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    if loytyyko_kielletty_sana(vastaanottaja) or loytyyko_kielletty_sana(teksti):
+      msg = "Viesti tai vastaanottajatunnus sisältää kielletyn sanan."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 400
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    if len(teksti) > 2000:
+      msg = "Viesti on liian pitkä (enintään 2000 merkkiä)."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 400
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    if not teksti.strip():
+      msg = "Kirjoita viesti ennen lähettämistä."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 400
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    nyt = time.time()
+    edellinen = VIIME_LAHETYS.get(uid, 0)
+    if nyt - edellinen < 2.0:
+      msg = "Odota hetki ennen seuraavaa viestiä."
+      if on_fetch:
+        return jsonify({"ok": False, "virhe": msg}), 429
+      session["virhe"] = msg
+      return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+    VIIME_LAHETYS[uid] = nyt
+    dm_lista = lataa_dm()
+    dm_lista.append({
+        "id": str(uuid.uuid4()),
+        "lahettaja_uid": uid,
+        "lahettaja": oma_tunnus,
+        "vastaanottaja": vastaanottaja,
+        "teksti": teksti,
+        "aika": datetime.now().strftime("%d.%m.%Y %H:%M:%S"),
+    })
+    tallenna_dm(dm_lista)
+
+    if on_fetch:
+      return jsonify({"ok": True})
+    return redirect(url_for("dm_sivu", kanssa=vastaanottaja))
+
+  kayttajalista = hae_kayttajaluettelo(oma_tunnus)
+  valittu_kumppani = normalisoi_tunnus(request.args.get("kanssa", ""))
+  if not valittu_kumppani and kayttajalista:
+    valittu_kumppani = kayttajalista[0]
+
+  keskustelu = suodata_dm_keskustelu(oma_tunnus, valittu_kumppani)
+  virhe = session.pop("virhe", "")
+
+  return render_template(
+      "dm.html",
+      oma_tunnus=oma_tunnus,
+      tunnus_estetty=tunnus_estetty,
+      aktiiviset_lkm=aktiiviset_lkm,
+      kayttajalista=kayttajalista,
+      valittu_kumppani=valittu_kumppani,
+      keskustelu=keskustelu,
+      virhe=virhe,
+  )
+
+
+@app.route("/api/dm", methods=["GET"])
+def api_dm():
+  uid = hae_uid()
+  kayttajat = lataa_kayttajat()
+  oma_tunnus = kayttajat.get(uid, {}).get("nimi", "").strip()
+  tunnus_estetty = onko_tunnus_lukittu_pois(oma_tunnus)
+  aktiiviset_lkm = paivita_aktiivinen(uid, oma_tunnus)
+  kumppani = normalisoi_tunnus(request.args.get("kanssa", ""))
+
+  return jsonify({
+      "aktiiviset_lkm": aktiiviset_lkm,
+      "tunnus_estetty": tunnus_estetty,
+      "viestit": suodata_dm_keskustelu(oma_tunnus, kumppani),
+  })
 
 
 @app.route("/lukitse_tunnus", methods=["POST"])
@@ -442,6 +661,52 @@ def admin_sivu():
       session["virhe"] = "Kirjaudu ensin."
       return redirect(url_for("admin_sivu"))
 
+    if toiminto == "poista_kayttaja":
+      kohde_uid = request.form.get("poistettava_uid", "").strip()
+      kohde_nimi = normalisoi_tunnus(request.form.get("poistettava_tunnus", ""))
+      kohde_avain = tunnus_avain(kohde_nimi)
+
+      if not kohde_uid and not kohde_avain:
+        session["virhe"] = "Anna poistettava käyttäjätunnus."
+      else:
+        kayttajat = lataa_kayttajat()
+        poistetut_nimet = []
+        poistetut_uidit = []
+
+        for u_id, tiedot in list(kayttajat.items()):
+          t_nimi = tiedot.get("nimi", "").strip()
+          t_avain = tiedot.get("avain") or tunnus_avain(t_nimi)
+          if (kohde_uid and u_id == kohde_uid) or (
+              kohde_avain and t_avain == kohde_avain
+          ):
+            if t_nimi:
+              poistetut_nimet.append(t_nimi)
+            poistetut_uidit.append(u_id)
+            del kayttajat[u_id]
+
+        for u_id, tiedot in list(AKTIIVISET.items()):
+          a_nimi = tiedot.get("nimi", "").strip()
+          if (kohde_uid and u_id == kohde_uid) or (
+              kohde_avain and tunnus_avain(a_nimi) == kohde_avain
+          ):
+            if a_nimi and a_nimi not in poistetut_nimet:
+              poistetut_nimet.append(a_nimi)
+            del AKTIIVISET[u_id]
+
+        if poistetut_uidit or poistetut_nimet:
+          tallenna_kayttajat(kayttajat)
+          if session.get("uid") in poistetut_uidit or (
+              kohde_avain
+              and tunnus_avain(session.get("kayttaja", "")) == kohde_avain
+          ):
+            session.pop("kayttaja", None)
+          nayttonimi = ", ".join(poistetut_nimet) or kohde_nimi or kohde_uid
+          session["ilmoitus"] = f'Käyttäjätunnus "{nayttonimi}" poistettu.'
+        else:
+          session["virhe"] = "Käyttäjätunnusta ei löytynyt."
+
+      return redirect(url_for("admin_sivu"))
+
     if toiminto == "vaihda_kayttajanimi":
       vanha_nimi = normalisoi_tunnus(request.form.get("vanha_nimi", ""))
       uusi_nimi = normalisoi_tunnus(request.form.get("uusi_nimi", ""))
@@ -582,6 +847,7 @@ def admin_sivu():
   ilmoitus = session.pop("ilmoitus", "")
   muokattava_id = request.args.get("muokkaa", "")
   viestit = lataa_viestit()
+  kayttajat = lataa_kayttajat()
 
   for v in viestit:
     v["nimi_vari"] = vari_kayttajalle(v.get("kayttaja", "Tuntematon"))
@@ -591,6 +857,7 @@ def admin_sivu():
       on_admin=onko_admin(),
       admin_kaytossa=ADMIN_SALASANA_TIIVISTE is not None,
       viestit=viestit,
+      kayttajat=kayttajat,
       lukitut_tunnukset=lataa_lukitut_tunnukset(),
       kielletyt_sanat=lataa_kielletyt_sanat(),
       aktiiviset_lkm=len(AKTIIVISET),
